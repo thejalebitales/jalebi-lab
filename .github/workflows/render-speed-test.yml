@@ -1,0 +1,32 @@
+name: render-speed-test
+# Public lab repo. No secrets. No third-party actions (nothing to pin).
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - name: Get the repo
+        run: git clone --depth 1 "https://github.com/${GITHUB_REPOSITORY}" repo
+      - name: Machine info
+        run: |
+          nproc
+          free -g | head -2
+          python3 --version
+      - name: Install Blender as a Python module
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq libegl1 libgl1 libxi6 libxrender1 libxkbcommon0 libsm6 libxxf86vm1 libxfixes3
+          python3 -m pip install --quiet uv
+          python3 -m uv venv --python 3.13 .venv
+          python3 -m uv pip install --python .venv/bin/python bpy
+          .venv/bin/python -c "import bpy; print(bpy.app.version_string)"
+      - name: Render tests (timings are printed in the log)
+        working-directory: repo
+        run: |
+          for cfg in "WORKBENCH 8 720 1280 6" "EEVEE 8 720 1280 4" "EEVEE 8 1080 1920 4" "CYCLES 16 1080 1920 2"; do
+            ../.venv/bin/python render/test_scene.py $cfg 2>&1 | grep -E "RESULT|Error|Traceback" || echo "FAILED: $cfg"
+          done
