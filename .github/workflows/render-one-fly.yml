@@ -1,0 +1,51 @@
+name: render-one-fly
+# Manual run. No third-party actions. Renders the One Fly animatic with EEVEE and
+# pushes the finished mp4 to a new branch called renders-<run number>.
+on:
+  workflow_dispatch:
+    inputs:
+      width:  { description: "Width",  default: "1920" }
+      height: { description: "Height", default: "1080" }
+      step:   { description: "Render every Nth frame (2 = animate on twos)", default: "2" }
+permissions:
+  contents: write
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    steps:
+      - name: Get the code
+        run: |
+          git clone --depth 1 "https://github.com/${{ github.repository }}.git" lab
+      - name: System libs
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq libegl1 libgl1 libxi6 libxrender1 libxkbcommon0 libsm6 libxxf86vm1 libxfixes3 ffmpeg
+      - name: Python and Blender module
+        run: |
+          pip install uv
+          uv venv --python 3.13 .venv
+          uv pip install --python .venv/bin/python bpy numpy
+      - name: Render frames
+        working-directory: lab
+        run: |
+          mkdir -p out
+          ../.venv/bin/python -I render/one_fly/animatic.py -- eevee all ${{ inputs.width }} ${{ inputs.height }} ${{ inputs.step }} out/f 2>&1 | grep -v "EGL" | tail -5
+          ls out | wc -l
+      - name: Sound and video
+        working-directory: lab
+        run: |
+          ../.venv/bin/python render/one_fly/sfx.py sfx.wav
+          ffmpeg -y -loglevel error -framerate $((30 / ${{ inputs.step }})) -pattern_type glob -i 'out/f*.png' -i sfx.wav -vf "fps=30,format=yuv420p" -c:v libx264 -preset medium -crf 18 -t 15 -c:a aac -b:a 160k one_fly_v3.mp4
+          ffmpeg -y -loglevel error -i one_fly_v3.mp4 -vf "fps=1,scale=480:-1,tile=4x4" -frames:v 1 contact_sheet.jpg
+          ls -la one_fly_v3.mp4
+      - name: Publish result to a branch
+        working-directory: lab
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p ../result && cp one_fly_v3.mp4 contact_sheet.jpg ../result/
+          cd ../result && git init -q && git checkout -q -b renders-${{ github.run_number }}
+          git config user.name "render-bot" && git config user.email "render-bot@users.noreply.github.com"
+          git add . && git commit -q -m "One Fly v3 render"
+          git push -q "https://x-access-token:${GH_TOKEN}@github.com/${{ github.repository }}.git" HEAD
