@@ -128,7 +128,7 @@ S.key(pr,398,loc=(-0.9,0.3,1.0)); S.key(pr,440,loc=(-0.9,0.4,1.5))
 
 # head look: damped track on Head toward target empty
 lk=S.empty('look',(0.4,1.0,1.6))
-for bn,inf in (('Head',0.55),('neck_01',0.2)):
+for bn,inf in (('Head',0.6),):
     c=W.pose.bones[bn].constraints.new('DAMPED_TRACK'); c.target=lk; c.track_axis='TRACK_Z'  # tentatively Z
     c.influence=0; c.keyframe_insert('influence',frame=30); c.influence=inf; c.keyframe_insert('influence',frame=45)
 def lookat(frames):
@@ -138,7 +138,10 @@ def lookat(frames):
         else:
             hp=B.matrix_world@B.pose.bones['Head'].tail; tp=Vector((hp.x,hp.y,hp.z))
         origin=Vector((0,-0.1,1.35)); d=tp-origin
-        d.z=max(-0.6*d.length,min(d.z,0.35*d.length)); d=d.normalized()*1.5
+        L=d.length
+        if d.y>-0.3*L:   # target behind him: look over the shoulder instead of flipping the head
+            sx=1 if d.x>=0 else -1; d.x=sx*max(abs(d.x),0.6*L); d.y=-0.3*L
+        d.z=max(-0.5*L,min(d.z,0.3*L)); d=d.normalized()*1.5
         S.key(lk,f,loc=tuple(origin+d),interp='LINEAR')
 key_fly()
 lookat(list(range(1,366,6))+list(range(366,451,6)))
@@ -162,7 +165,7 @@ if MODE=='workbench':
 else:
     r.engine='BLENDER_EEVEE'; sc.eevee.taa_render_samples=16
 import os; os.makedirs(os.path.dirname(OUT),exist_ok=True)
-frames=range(1,451,STEP) if FRAMES=='all' else ([int(x) for x in FRAMES.split(',')])
+frames=range(1,451,STEP) if FRAMES=='all' else [int(x) for x in FRAMES.split(',')]
 for f in frames:
     sc.frame_set(f); r.filepath=OUT+'%04d.png'%f; bpy.ops.render.render(write_still=True)
 print('DONE',len(list(frames)))
